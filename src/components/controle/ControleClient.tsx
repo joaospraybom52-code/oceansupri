@@ -625,18 +625,18 @@ export default function ControleClient({ obras, medicoesIniciais, podeEditar, co
                                 })}
                             </tbody>
                             <tfoot>
-                                {noRisco.length > 0 && (
-                                    <tr style={{ background: '#d6f2e0', color: '#0f7a4d', fontWeight: 700 }}>
-                                        <td style={{ ...tdPrint, color: '#0f7a4d', borderBottom: '1px solid #bfe6cf' }} colSpan={6}>
-                                            No risco sacado (antecipável) — {noRisco.length} {noRisco.length === 1 ? 'nota' : 'notas'}
-                                        </td>
-                                        <td style={{ ...tdPrint, color: '#0f7a4d', borderBottom: '1px solid #bfe6cf', textAlign: 'right', whiteSpace: 'nowrap' }}>{formatCurrency(totalRisco)}</td>
-                                    </tr>
-                                )}
                                 <tr style={{ background: '#2B2E34', color: '#fff', fontWeight: 800 }}>
                                     <td style={{ ...tdPrint, color: '#fff' }} colSpan={6}>{tituloAba}</td>
                                     <td style={{ ...tdPrint, color: '#fff', textAlign: 'right', whiteSpace: 'nowrap' }}>{aba === 'descontos' ? '− ' : ''}{formatCurrency(totalAba)}</td>
                                 </tr>
+                                {noRisco.length > 0 && (
+                                    <tr style={{ background: '#d6f2e0', color: '#0f7a4d', fontWeight: 700 }}>
+                                        <td style={{ ...tdPrint, color: '#0f7a4d', borderBottom: '1px solid #bfe6cf' }} colSpan={6}>
+                                            Desse total, no risco sacado (antecipável) — {noRisco.length} {noRisco.length === 1 ? 'nota' : 'notas'}
+                                        </td>
+                                        <td style={{ ...tdPrint, color: '#0f7a4d', borderBottom: '1px solid #bfe6cf', textAlign: 'right', whiteSpace: 'nowrap' }}>{formatCurrency(totalRisco)}</td>
+                                    </tr>
+                                )}
                             </tfoot>
                         </table>
                         <div style={{ marginTop: '10px', borderTop: '1px solid #e6e8ea', paddingTop: '5px', fontSize: '8px', color: '#6b7078', display: 'flex', justifyContent: 'space-between' }}>
