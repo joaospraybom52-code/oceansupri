@@ -8,6 +8,8 @@ import path from 'path'
 // Worker de ATUALIZAÇÃO do Acompanhamento de Custo (roda no VM Oracle via PM2).
 // A cada 5 min, para cada obra:
 //   - custo_uau: orçado x realizado por item/serviço/insumo (consulta _665)
+//     valor_aprov = desembolso total (pago + a pagar); valor_pago = só o que
+//     já saiu do caixa (StatusParc_Des = 2). A tela usa o pago na coluna Custo.
 //   - custo_materiais: materiais (desembolso) que compõem o custo de cada insumo
 // custo_orcamento (Planejado fixo do Excel) NÃO é tocado.
 // =============================================================================
@@ -68,11 +70,12 @@ const query665 = (obra: string, ano: number) => `
 SELECT Empresa_plt, UPPER(CAST(Empresa_Plt AS VARCHAR) + ' - ' + Desc_emp) [Empresa], Obra_plt, UPPER(Obra_Plt + ' - ' + Descr_Obr) [Obra], Prod_plt, Contrato_plt, Item_plt, Serv_plt, COALESCE(Unid_plt, '') [Unid_Plt], COALESCE(Ins_cins, '') [Ins_CIns], UPPER(Descr_plt) [Servico], COALESCE(UPPER(Descr_ins), '') [Insumo], COALESCE(Unid_ins, '') [Unid_Ins],
 COALESCE(CASE WHEN(Serv_Plt = '-1') THEN (SELECT SUM(CASE WHEN (Tipo_Ins = 1 OR Tipo_Ins = 2) THEN (Qdade_Pls * Coef_CIns)/ProdEq_Plt ELSE (Qdade_Pls * Coef_CIns) END * Preco_CIns) FROM PlanTotal [PlanT] INNER JOIN PlanServ ON PlanT.Empresa_Plt = PlanServ.Empresa_Pls AND PlanT.Obra_Plt = PlanServ.Obra_Pls AND PlanT.Item_Plt = PlanServ.Item_Pls AND PlanT.Serv_Plt = PlanServ.Serv_Pls AND PlanT.Prod_Plt = PlanServ.Prod_Pls AND PlanT.Contrato_Plt = PlanServ.Contrato_Pls INNER JOIN CompIns ON PlanServ.Empresa_pls = CompIns.Empresa_cins AND PlanServ.Obra_pls = CompIns.Obra_cins AND PlanServ.Item_pls = CompIns.Item_cins AND PlanServ.Mes_pls = CompIns.Mes_cins AND PlanServ.Serv_pls = CompIns.Comp_cins AND PlanServ.Prod_pls = CompIns.Prod_cins AND PlanServ.Contrato_pls = CompIns.Contrato_cins INNER JOIN Insumos ON Empresa_cins = Empresa_ins AND Obra_cins = Obra_ins AND Ins_cins = Cod_ins WHERE Empresa_cins = PlanTotal.Empresa_plt AND Obra_cins = PlanTotal.Obra_plt AND Prod_cins = PlanTotal.Prod_plt AND Contrato_cins = PlanTotal.Contrato_plt AND Item_cins LIKE PlanTotal.Item_plt + '%' AND Mes_cins BETWEEN '01/01/${ano}' AND '01/01/2040') ELSE COALESCE(Valor_cins, 0) END, 0) [ValorPlanej], COALESCE(Valor_cins, 0) [ValorPlanejIns],
 CASE WHEN(Serv_plt = '-1') THEN (SELECT COALESCE(SUM(TotalLiq_des), 0) FROM vwDesembolso WHERE Empresa_des = Empresa_plt AND Obra_des = Obra_plt AND ProdutoPL_des = Prod_plt AND ContratoPL_des = Contrato_plt AND ItemPL_des LIKE Item_plt + '%' AND PLMes_des BETWEEN '01/01/${ano}' AND '01/01/2040') ELSE COALESCE(TotalLiq_des, 0) END ValorAprov, COALESCE(TotalLiq_des, 0) [ValorAprovIns],
+CASE WHEN(Serv_plt = '-1') THEN (SELECT COALESCE(SUM(TotalLiq_des), 0) FROM vwDesembolso WHERE Empresa_des = Empresa_plt AND Obra_des = Obra_plt AND ProdutoPL_des = Prod_plt AND ContratoPL_des = Contrato_plt AND ItemPL_des LIKE Item_plt + '%' AND PLMes_des BETWEEN '01/01/${ano}' AND '01/01/2040' AND StatusParc_Des = 2) ELSE COALESCE(TotalPago_des, 0) END ValorPago, COALESCE(TotalPago_des, 0) [ValorPagoIns],
 CASE WHEN(Serv_plt = '-1') THEN (SELECT COALESCE(SUM(ValorVinc_ContPL) - SUM(ValorAprov_ContPL), 0) FROM ContratoPL WHERE Empresa_ContPL = Empresa_plt AND Obra_ContPL = Obra_plt AND Produto_ContPL = Prod_plt AND Contrato_ContPL = Contrato_plt AND Item_ContPL LIKE Item_plt +'%') ELSE COALESCE(SaldoVlrVinc_ContPL, 0) END AS SaldoVlrVinc, COALESCE(SaldoVlrVinc_ContPL, 0) [SaldoVlrVincIns],
 CAST('01/01/${ano}' AS DATE) [DataInicial], CAST('01/01/2040' AS DATE) [DataFinal]
 FROM PlanTotal
 LEFT JOIN (SELECT Empresa_cins, Obra_cins, Prod_cins, Contrato_cins, Item_cins, Comp_cins, Ins_cins, Descr_ins, Unid_ins, SUM(CASE WHEN (Tipo_ins = 1 OR Tipo_ins = 2) THEN (Qdade_pls * Coef_cins)/ProdEq_plt ELSE (Qdade_pls * Coef_cins) END * Preco_cins) [Valor_CIns] FROM PlanTotal INNER JOIN PlanServ ON PlanTotal.Empresa_plt = PlanServ.Empresa_pls AND PlanTotal.Obra_plt = PlanServ.Obra_pls AND PlanTotal.Item_plt = PlanServ.Item_pls AND PlanTotal.Serv_plt = PlanServ.Serv_pls AND PlanTotal.Prod_plt = PlanServ.Prod_pls AND PlanTotal.Contrato_plt = PlanServ.Contrato_pls INNER JOIN CompIns ON PlanServ.Empresa_pls = CompIns.Empresa_cins AND PlanServ.Obra_pls = CompIns.Obra_cins AND PlanServ.Item_pls = CompIns.Item_cins AND PlanServ.Mes_pls = CompIns.Mes_cins AND PlanServ.Serv_pls = CompIns.Comp_cins AND PlanServ.Prod_pls = CompIns.Prod_cins AND PlanServ.Contrato_pls = CompIns.Contrato_cins INNER JOIN Insumos ON Empresa_cins = Empresa_ins AND Obra_cins = Obra_ins AND Ins_cins = Cod_ins INNER JOIN fn_ListEmpObr('4|${obra}', ',') ON Empresa_plt = Empresa AND Obra_plt = Obra WHERE Mes_cins BETWEEN '01/01/${ano}' AND '01/01/2040' AND Prod_cins IN(${PROD}) GROUP BY Empresa_cins, Obra_cins, Prod_cins, Contrato_cins, Item_cins, Comp_cins, Ins_cins, Descr_ins, Unid_Ins) [CompIns] ON Empresa_plt = Empresa_cins AND Obra_plt = Obra_cins AND Prod_plt = Prod_cins AND Contrato_plt = Contrato_cins AND Item_plt = Item_cins AND Serv_plt = Comp_cins
-LEFT JOIN (SELECT Empresa_des, Obra_des, ProdutoPL_des, ContratoPL_des, ItemPL_des, CompPL_des, DescCompPL_des, InsumoPL_des, DescInsPL_des, SUM(TotalLiq_des) [TotalLiq_Des] FROM vwDesembolso INNER JOIN fn_ListEmpObr('4|${obra}', ',') ON Empresa_des = Empresa AND Obra_des = Obra WHERE PLMes_des BETWEEN '01/01/${ano}' AND '01/01/2040' AND ProdutoPL_des IN(${PROD}) GROUP BY Empresa_des, Obra_des, ProdutoPL_des, ContratoPL_des, ItemPL_des, CompPL_des, DescCompPL_des, InsumoPL_des, DescInsPL_des) [Desembolso] ON Empresa_plt = Empresa_des AND Obra_plt = Obra_des AND Prod_plt = ProdutoPL_des AND Contrato_plt = ContratoPL_des AND Item_plt = ItemPL_des AND Serv_plt = CompPL_des AND Ins_cins = InsumoPL_des
+LEFT JOIN (SELECT Empresa_des, Obra_des, ProdutoPL_des, ContratoPL_des, ItemPL_des, CompPL_des, DescCompPL_des, InsumoPL_des, DescInsPL_des, SUM(TotalLiq_des) [TotalLiq_Des], SUM(CASE WHEN StatusParc_Des = 2 THEN TotalLiq_des ELSE 0 END) [TotalPago_Des] FROM vwDesembolso INNER JOIN fn_ListEmpObr('4|${obra}', ',') ON Empresa_des = Empresa AND Obra_des = Obra WHERE PLMes_des BETWEEN '01/01/${ano}' AND '01/01/2040' AND ProdutoPL_des IN(${PROD}) GROUP BY Empresa_des, Obra_des, ProdutoPL_des, ContratoPL_des, ItemPL_des, CompPL_des, DescCompPL_des, InsumoPL_des, DescInsPL_des) [Desembolso] ON Empresa_plt = Empresa_des AND Obra_plt = Obra_des AND Prod_plt = ProdutoPL_des AND Contrato_plt = ContratoPL_des AND Item_plt = ItemPL_des AND Serv_plt = CompPL_des AND Ins_cins = InsumoPL_des
 LEFT JOIN (SELECT Empresa_ContPL, Obra_ContPL, Produto_ContPL, Contrato_ContPL, Item_ContPL, Serv_ContPL, Ins_ContPL, SUM(ValorVinc_ContPL) - SUM(ValorAprov_ContPL) [SaldoVlrVinc_ContPL] FROM ContratoPL INNER JOIN fn_ListEmpObr('4|${obra}', ',') ON Empresa_ContPL = Empresa AND Obra_ContPL = Obra WHERE Produto_ContPL IN(${PROD}) GROUP BY Empresa_ContPL, Obra_ContPL, Produto_ContPL, Contrato_ContPL, Item_ContPL, Serv_ContPL, Ins_ContPL) [ContratoPL] ON Empresa_plt = Empresa_ContPL AND Obra_plt = Obra_ContPL AND Prod_plt = Produto_ContPL AND Contrato_plt = Contrato_ContPL AND Item_plt = Item_ContPL AND Serv_plt = Serv_ContPL AND Ins_cins = Ins_ContPL
 INNER JOIN Empresas ON Empresa_plt = Codigo_emp
 INNER JOIN Obras ON Empresa_plt = Empresa_obr AND Obra_plt = Cod_obr
@@ -80,7 +83,7 @@ INNER JOIN fn_ListEmpObr('4|${obra}', ',') ON Empresa_plt = Empresa AND Obra_plt
 ORDER BY Empresa_plt, Obra_plt, Prod_plt, Contrato_plt, Item_plt, Serv_plt, Ins_cins`
 
 const queryMateriais = (obra: string, ano: number) => `
-SELECT Obra_des [obra_plt], ItemPL_des [item_plt], CompPL_des [serv_plt], InsumoPL_des [ins_cins], UPPER(DescInsPL_des) [descr_ins], DescItemProc_Des [material], SUM(TotalLiq_Des) [valor]
+SELECT Obra_des [obra_plt], ItemPL_des [item_plt], CompPL_des [serv_plt], InsumoPL_des [ins_cins], UPPER(DescInsPL_des) [descr_ins], DescItemProc_Des [material], SUM(TotalLiq_Des) [valor], SUM(CASE WHEN StatusParc_Des = 2 THEN TotalLiq_Des ELSE 0 END) [valor_pago]
 FROM vwDesembolso INNER JOIN fn_ListEmpObr('4|${obra}', ',') ON Empresa_des = Empresa AND Obra_des = Obra
 WHERE PLMes_des BETWEEN '01/01/${ano}' AND '01/01/2040' AND ProdutoPL_des IN(${PROD}) AND DescItemProc_Des IS NOT NULL
 GROUP BY Obra_des, ItemPL_des, CompPL_des, InsumoPL_des, DescInsPL_des, DescItemProc_Des
@@ -134,7 +137,8 @@ async function gravarCusto(obra: string, rows: any[]) {
         contrato_plt: r.Contrato_plt, item_plt: r.Item_plt, serv_plt: String(r.Serv_plt), unid_plt: r.Unid_Plt,
         ins_cins: r.Ins_CIns, servico: r.Servico, insumo: r.Insumo, unid_ins: r.Unid_Ins,
         valor_planej: r.ValorPlanej, valor_planej_ins: r.ValorPlanejIns, valor_aprov: r.ValorAprov,
-        valor_aprov_ins: r.ValorAprovIns, saldo_vlr_vinc: r.SaldoVlrVinc, saldo_vlr_vinc_ins: r.SaldoVlrVincIns,
+        valor_aprov_ins: r.ValorAprovIns, valor_pago: r.ValorPago, valor_pago_ins: r.ValorPagoIns,
+        saldo_vlr_vinc: r.SaldoVlrVinc, saldo_vlr_vinc_ins: r.SaldoVlrVincIns,
         data_inicial: r.DataInicial, data_final: r.DataFinal, ordem: i + 1,
     }))
     // Exclusão falhou (ex.: estourou os 8s do banco)? Não grava por cima da carga
@@ -150,7 +154,7 @@ async function gravarCusto(obra: string, rows: any[]) {
 async function gravarMateriais(obra: string, rows: any[]) {
     const payload = rows.map(r => ({
         obra_plt: r.obra_plt, item_plt: r.item_plt, serv_plt: r.serv_plt, ins_cins: String(r.ins_cins ?? ''),
-        descr_ins: r.descr_ins, material: r.material, valor: Number(r.valor || 0),
+        descr_ins: r.descr_ins, material: r.material, valor: Number(r.valor || 0), valor_pago: Number(r.valor_pago || 0),
     }))
     // Exclusão falhou (ex.: estourou os 8s do banco)? Não grava por cima da carga
     // antiga — senão os valores saem em dobro. O erro leva à retentativa.

@@ -711,6 +711,8 @@ export type Database = {
                     valor_planej_ins: number | null
                     valor_aprov: number | null
                     valor_aprov_ins: number | null
+                    valor_pago: number | null
+                    valor_pago_ins: number | null
                     saldo_vlr_vinc: number | null
                     saldo_vlr_vinc_ins: number | null
                     data_inicial: string | null
@@ -743,6 +745,7 @@ export type Database = {
                     descr_ins: string | null
                     material: string | null
                     valor: number | null
+                    valor_pago: number | null
                     ordem: number | null
                     atualizado_em: string | null
                 }

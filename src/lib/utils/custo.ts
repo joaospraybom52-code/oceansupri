@@ -14,6 +14,8 @@ export interface LinhaCusto {
     ins_cins: string | null
     unid_ins: string | null
     valor_aprov: number | null
+    /** Parte do desembolso que JÁ FOI PAGA (StatusParc_Des = 2 no UAU). */
+    valor_pago?: number | null
     saldo_vlr_vinc: number | null
     ordem: number | null
     atualizado_em: string | null
@@ -37,7 +39,10 @@ export interface DisplayRow {
     descricao: string
     ins_cins: string
     planej: number
+    /** Desembolso total: pago + aprovado ainda não pago. */
     aprov: number
+    /** Só o que já saiu do caixa. É o que a coluna "Custo" mostra. */
+    pago: number
     vinc: number
 }
 
@@ -76,14 +81,15 @@ export function montarLinhasCusto(
         return (it === p || it.startsWith(p + '.')) ? s + Number(o.valor_planejado || 0) : s
     }, 0)
 
-    const servTot: Record<string, { aprov: number; vinc: number; nome: string; planej: number }> = {}
+    const servTot: Record<string, { aprov: number; pago: number; vinc: number; nome: string; planej: number }> = {}
     const servsDoItem: Record<string, Set<string>> = {}
     for (const l of ls) {
         if (String(l.serv_plt) !== '-1') {
             const item = l.item_plt || ''
             const k = `${item}|${l.serv_plt || ''}`
-            servTot[k] = servTot[k] || { aprov: 0, vinc: 0, nome: l.servico || '', planej: 0 }
+            servTot[k] = servTot[k] || { aprov: 0, pago: 0, vinc: 0, nome: l.servico || '', planej: 0 }
             servTot[k].aprov += Number(l.valor_aprov || 0)
+            servTot[k].pago += Number(l.valor_pago || 0)
             servTot[k].vinc += Number(l.saldo_vlr_vinc || 0)
             servTot[k].planej += planejInsumo.get(`${item}|${(l.insumo || '').trim().toUpperCase()}`) ?? 0
             ;(servsDoItem[item] = servsDoItem[item] || new Set()).add(String(l.serv_plt || ''))
@@ -95,18 +101,18 @@ export function montarLinhasCusto(
     for (const l of ls) {
         const item = l.item_plt || ''
         if (String(l.serv_plt) === '-1') {
-            out.push({ tipo: dots(item) === 0 ? 'raiz' : 'subtotal', item, descricao: l.servico || '', ins_cins: '', planej: planejPrefixo(item), aprov: Number(l.valor_aprov || 0), vinc: Number(l.saldo_vlr_vinc || 0) })
+            out.push({ tipo: dots(item) === 0 ? 'raiz' : 'subtotal', item, descricao: l.servico || '', ins_cins: '', planej: planejPrefixo(item), aprov: Number(l.valor_aprov || 0), pago: Number(l.valor_pago || 0), vinc: Number(l.saldo_vlr_vinc || 0) })
             lastServ = null
         } else {
             const sk = `${item}|${l.serv_plt || ''}`
             if (sk !== lastServ) {
                 const t = servTot[sk]
                 const multi = (servsDoItem[item]?.size ?? 1) > 1
-                out.push({ tipo: 'servico', item, descricao: t?.nome || l.servico || '', ins_cins: '', planej: multi ? (t?.planej || 0) : planejPrefixo(item), aprov: t?.aprov || 0, vinc: t?.vinc || 0 })
+                out.push({ tipo: 'servico', item, descricao: t?.nome || l.servico || '', ins_cins: '', planej: multi ? (t?.planej || 0) : planejPrefixo(item), aprov: t?.aprov || 0, pago: t?.pago || 0, vinc: t?.vinc || 0 })
                 lastServ = sk
             }
             const planej = planejInsumo.get(`${item}|${(l.insumo || '').trim().toUpperCase()}`) ?? 0
-            out.push({ tipo: 'insumo', item, descricao: l.insumo || '', ins_cins: l.ins_cins || '', planej, aprov: Number(l.valor_aprov || 0), vinc: Number(l.saldo_vlr_vinc || 0) })
+            out.push({ tipo: 'insumo', item, descricao: l.insumo || '', ins_cins: l.ins_cins || '', planej, aprov: Number(l.valor_aprov || 0), pago: Number(l.valor_pago || 0), vinc: Number(l.saldo_vlr_vinc || 0) })
         }
     }
 
@@ -117,7 +123,11 @@ export function montarLinhasCusto(
 export function totaisDaObra(rows: DisplayRow[]) {
     const raiz = rows.filter(r => r.tipo === 'raiz')
     const planejado = raiz.reduce((s, r) => s + r.planej, 0)
-    const custo = raiz.reduce((s, r) => s + r.aprov, 0)
+    const desembolso = raiz.reduce((s, r) => s + r.aprov, 0)
+    const custo = raiz.reduce((s, r) => s + r.pago, 0)           // só o que já saiu do caixa
+    const aPagar = desembolso - custo                            // aprovado, ainda não pago
     const vinculado = raiz.reduce((s, r) => s + r.vinc, 0)
-    return { planejado, custo, vinculado, saldo: planejado - custo - vinculado, comprometido: custo + vinculado }
+    // O saldo continua descontando TUDO que já tem dono — pago, a pagar e
+    // vinculado —, senão a obra pareceria ter verba disponível que não tem.
+    return { planejado, custo, aPagar, vinculado, saldo: planejado - custo - aPagar - vinculado, comprometido: custo + aPagar + vinculado }
 }

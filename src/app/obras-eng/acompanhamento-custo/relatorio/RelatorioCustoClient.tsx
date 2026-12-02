@@ -17,7 +17,7 @@ const ESTILO: Record<TipoLinhaCusto, React.CSSProperties> = {
 }
 const NIVEL: Record<TipoLinhaCusto, number> = { raiz: 0, subtotal: 1, servico: 2, insumo: 3 }
 
-interface Totais { planejado: number; custo: number; vinculado: number; saldo: number; comprometido: number }
+interface Totais { planejado: number; custo: number; aPagar: number; vinculado: number; saldo: number; comprometido: number }
 
 export interface RelatorioObra {
     obraCodigo: string
@@ -104,6 +104,7 @@ function FolhaObra({ r, geradoEm }: { r: RelatorioObra; geradoEm: string }) {
 
     // ── Indicador principal: consumo do planejado
     const pctCusto = totais.planejado > 0 ? totais.custo / totais.planejado : 0
+    const pctAPagar = totais.planejado > 0 ? totais.aPagar / totais.planejado : 0
     const pctVinc = totais.planejado > 0 ? totais.vinculado / totais.planejado : 0
     const pctCompr = totais.planejado > 0 ? totais.comprometido / totais.planejado : 0
     const stGeral = statusCusto(totais.planejado, totais.saldo)
@@ -155,10 +156,11 @@ function FolhaObra({ r, geradoEm }: { r: RelatorioObra; geradoEm: string }) {
                 <div className="rep-sec" style={{ marginBottom: '18px' }}>
                     <h2 style={{ fontSize: '13px', fontWeight: 800, color: '#2B2E34', marginBottom: '9px' }}>1 · Custo da obra</h2>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '12px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '10px', marginBottom: '12px' }}>
                         {[
                             { l: 'Planejado', v: totais.planejado, c: '#1F4E78', sub: 'orçamento da obra' },
-                            { l: 'Custo', v: totais.custo, c: '#B45309', sub: pct1(pctCusto) + ' do planejado' },
+                            { l: 'Custo pago', v: totais.custo, c: '#B45309', sub: pct1(pctCusto) + ' do planejado' },
+                            { l: 'A pagar', v: totais.aPagar, c: '#D97706', sub: pct1(pctAPagar) + ' do planejado' },
                             { l: 'Vinculado', v: totais.vinculado, c: '#7C3AED', sub: pct1(pctVinc) + ' do planejado' },
                             { l: 'Saldo', v: totais.saldo, c: totais.saldo >= 0 ? '#047857' : '#B91C1C', sub: totais.saldo >= 0 ? 'disponível' : 'estourado' },
                         ].map(k => (
@@ -172,15 +174,17 @@ function FolhaObra({ r, geradoEm }: { r: RelatorioObra; geradoEm: string }) {
 
                     <div style={{ ...card, padding: '14px 16px' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
-                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#444' }}>Consumo do planejado (custo + vinculado)</span>
+                            <span style={{ fontSize: '11px', fontWeight: 700, color: '#444' }}>Consumo do planejado (pago + a pagar + vinculado)</span>
                             <span style={{ fontSize: '16px', fontWeight: 800, color: pctCompr > 1 ? '#B91C1C' : '#1F4E78' }}>{pct1(pctCompr)}</span>
                         </div>
                         <div style={{ position: 'relative', height: '15px', background: '#E8EAED', borderRadius: '8px', overflow: 'hidden' }}>
                             <div style={{ position: 'absolute', left: 0, top: 0, height: '15px', width: `${clamp(pctCompr) * 100}%`, background: '#C4B5FD' }} />
+                            <div style={{ position: 'absolute', left: 0, top: 0, height: '15px', width: `${clamp(pctCusto + pctAPagar) * 100}%`, background: '#FBBF24' }} />
                             <div style={{ position: 'absolute', left: 0, top: 0, height: '15px', width: `${clamp(pctCusto) * 100}%`, background: '#D97706' }} />
                         </div>
                         <div style={{ display: 'flex', gap: '16px', marginTop: '8px', fontSize: '9.5px', color: '#666' }}>
-                            <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#D97706', borderRadius: 2, marginRight: 5 }} />Custo {brl(totais.custo)}</span>
+                            <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#D97706', borderRadius: 2, marginRight: 5 }} />Pago {brl(totais.custo)}</span>
+                            <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#FBBF24', borderRadius: 2, marginRight: 5 }} />A pagar {brl(totais.aPagar)}</span>
                             <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#C4B5FD', borderRadius: 2, marginRight: 5 }} />Vinculado {brl(totais.vinculado)}</span>
                             <span style={{ marginLeft: 'auto', fontWeight: 700, color: '#444' }}>
                                 Situação: <span style={{ background: stGeral.bg, color: stGeral.fg, padding: '1px 8px', borderRadius: '9999px' }}>{stGeral.txt || '—'}</span>
@@ -263,7 +267,8 @@ function FolhaObra({ r, geradoEm }: { r: RelatorioObra; geradoEm: string }) {
                                 <th style={{ ...th, textAlign: 'left', width: '68px' }}>Item</th>
                                 <th style={{ ...th, textAlign: 'left' }}>Descrição</th>
                                 <th style={th}>Planejado</th>
-                                <th style={th}>Custo</th>
+                                <th style={th}>Custo pago</th>
+                                <th style={th}>A pagar</th>
                                 <th style={th}>Vinculado</th>
                                 <th style={th}>Saldo</th>
                                 <th style={{ ...th, textAlign: 'center' }}>Status</th>
@@ -271,6 +276,7 @@ function FolhaObra({ r, geradoEm }: { r: RelatorioObra; geradoEm: string }) {
                         </thead>
                         <tbody>
                             {rows.map((r, i) => {
+                                const aPagarLinha = r.aprov - r.pago
                                 const saldo = r.planej - r.aprov - r.vinc
                                 const st = statusCusto(r.planej, saldo)
                                 return (
@@ -278,7 +284,8 @@ function FolhaObra({ r, geradoEm }: { r: RelatorioObra; geradoEm: string }) {
                                         <td style={{ ...td, textAlign: 'left', fontWeight: r.tipo === 'insumo' ? 400 : 700 }}>{r.item}</td>
                                         <td style={{ ...td, textAlign: 'left', paddingLeft: `${9 + NIVEL[r.tipo] * 11}px`, whiteSpace: 'normal' }}>{r.descricao}</td>
                                         <td style={td}>{brl(r.planej)}</td>
-                                        <td style={td}>{brl(r.aprov)}</td>
+                                        <td style={td}>{brl(r.pago)}</td>
+                                        <td style={td}>{brl(aPagarLinha)}</td>
                                         <td style={td}>{brl(r.vinc)}</td>
                                         <td style={td}>{brl(saldo)}</td>
                                         <td style={{ ...td, textAlign: 'center' }}>
@@ -293,6 +300,7 @@ function FolhaObra({ r, geradoEm }: { r: RelatorioObra; geradoEm: string }) {
                                 <td style={{ ...td, textAlign: 'left' }} colSpan={2}>TOTAL DA OBRA</td>
                                 <td style={td}>{brl(totais.planejado)}</td>
                                 <td style={td}>{brl(totais.custo)}</td>
+                                <td style={td}>{brl(totais.aPagar)}</td>
                                 <td style={td}>{brl(totais.vinculado)}</td>
                                 <td style={td}>{brl(totais.saldo)}</td>
                                 <td style={{ ...td, textAlign: 'center' }}>{pct1(pctCompr)}</td>

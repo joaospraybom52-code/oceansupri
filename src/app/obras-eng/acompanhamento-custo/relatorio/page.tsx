@@ -70,7 +70,7 @@ async function montarRelatorio(
 ) {
     const [linhasRes, orcRes, recebido, pago, areceber, vgvRows] = await Promise.all([
         supabase.from('custo_uau')
-            .select('obra_plt, obra, item_plt, serv_plt, servico, insumo, ins_cins, unid_ins, valor_aprov, saldo_vlr_vinc, ordem, atualizado_em')
+            .select('obra_plt, obra, item_plt, serv_plt, servico, insumo, ins_cins, unid_ins, valor_aprov, valor_pago, saldo_vlr_vinc, ordem, atualizado_em')
             .eq('obra_plt', obra).order('ordem', { ascending: true }),
         supabase.from('custo_orcamento').select('id, obra_plt, item_plt, insumo, valor_planejado').eq('obra_plt', obra),
         buscarTudo<{ tot_conf: number | null; tot_desc: number | null; tot_princ: number | null }>(

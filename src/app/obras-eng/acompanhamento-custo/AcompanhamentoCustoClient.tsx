@@ -185,7 +185,8 @@ export default function AcompanhamentoCustoClient({ linhas, orcamento, materiais
                                         <th style={{ ...th, textAlign: 'left', width: '90px' }}>Item</th>
                                         <th style={{ ...th, textAlign: 'left' }}>Descrição</th>
                                         <th style={th}>Planejado</th>
-                                        <th style={th}>Custo</th>
+                                        <th style={th} title="O que já saiu do caixa (parcela baixada no UAU)">Custo pago</th>
+                                        <th style={th} title="Compra/serviço já aprovado, com parcela ainda em aberto">A pagar</th>
                                         <th style={th}>Vinculado</th>
                                         <th style={th}>Saldo</th>
                                         <th style={{ ...th, textAlign: 'center' }}>Status</th>
@@ -193,6 +194,7 @@ export default function AcompanhamentoCustoClient({ linhas, orcamento, materiais
                                 </thead>
                                 <tbody>
                                     {rows.map((r, i) => {
+                                        const aPagar = r.aprov - r.pago
                                         const saldo = r.planej - r.aprov - r.vinc
                                         const st = status(r.planej, saldo)
                                         const base = ESTILO[r.tipo]
@@ -230,7 +232,8 @@ export default function AcompanhamentoCustoClient({ linhas, orcamento, materiais
                                                         ) : <>{marca}{fmt(r.planej)}</>
                                                     })()}
                                                 </td>
-                                                <td style={td}>{fmt(r.aprov)}</td>
+                                                <td style={td}>{fmt(r.pago)}</td>
+                                                <td style={{ ...td, color: aPagar > 0 ? '#f59e0b' : undefined }}>{fmt(aPagar)}</td>
                                                 <td style={td}>{fmt(r.vinc)}</td>
                                                 <td style={td}>{fmt(saldo)}</td>
                                                 <td style={{ ...td, textAlign: 'center' }}>
